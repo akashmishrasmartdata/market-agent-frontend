@@ -4,7 +4,8 @@ import { createBrowserRouter, Link, RouterProvider, type RouteObject } from "rea
 import { FeedbackProvider } from "./components/feedback";
 import { Layout } from "./components/Layout";
 import { Button, Card, Empty, Loading } from "./components/ui";
-import { rememberWhereTo, useSignedIn } from "./lib/auth";
+import { useAccountMode } from "./lib/account";
+import { rememberWhereTo, useMe, useSignedIn } from "./lib/auth";
 import Landing from "./pages/Landing";
 import Overview from "./pages/Overview";
 import SignIn from "./pages/SignIn";
@@ -18,6 +19,7 @@ const System = lazy(() => import("./pages/System"));
 const Alerts = lazy(() => import("./pages/Alerts"));
 const Events = lazy(() => import("./pages/Events"));
 const Portfolio = lazy(() => import("./pages/Portfolio"));
+const RealAccount = lazy(() => import("./pages/RealAccount"));
 const Options = lazy(() => import("./pages/Options"));
 const AutoTrader = lazy(() => import("./pages/AutoTrader"));
 const TradeHistory = lazy(() => import("./pages/TradeHistory"));
@@ -57,6 +59,13 @@ function NotFound() {
   );
 }
 
+/** The portfolio of the account in use: the real Upstox account (admin, on Real) or the paper one. */
+function PortfolioOfAccount() {
+  const m = useAccountMode();
+  const me = useMe();
+  return m?.mode === "real" && me?.role === "admin" ? <RealAccount /> : <Portfolio />;
+}
+
 const routes: RouteObject[] = [
   {
     element: <Layout />,
@@ -68,7 +77,8 @@ const routes: RouteObject[] = [
       { path: "/predictions", element: page(<Predictions />) },
       { path: "/validation", element: page(<Validation />) },
       { path: "/options", element: page(<Options />) },
-      { path: "/portfolio", element: page(<Portfolio />) },
+      { path: "/portfolio", element: page(<PortfolioOfAccount />) },
+      { path: "/account", element: page(<RealAccount />) },
       { path: "/autotrader", element: page(<AutoTrader />) },
       { path: "/trades", element: page(<TradeHistory />) },
       { path: "/trades/:id", element: page(<TradeReportPage />) },

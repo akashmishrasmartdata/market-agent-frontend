@@ -9,6 +9,7 @@ import {
   GraduationCap,
   History,
   Layers,
+  Landmark,
   Layers3,
   LayoutDashboard,
   ListChecks,
@@ -33,9 +34,11 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
+import { useAccountMode } from "../lib/account";
 import { signOut, useMe } from "../lib/auth";
 import { ALERTS_CHANGED, useApi, useEvery, useInterval, useTheme } from "../lib/hooks";
 import type { Health } from "../lib/types";
+import { AccountBanner, AccountSwitch } from "./AccountSwitch";
 import { useFeedback } from "./feedback";
 import { SymbolSearch } from "./SymbolSearch";
 import { cx } from "./ui";
@@ -48,6 +51,7 @@ const NAV: { to: string; label: string; icon: ReactNode; end?: boolean; admin?: 
   { to: "/predictions", label: "Predictions", icon: <Target className="size-4" /> },
   { to: "/validation", label: "Model validation", icon: <FlaskConical className="size-4" /> },
   { to: "/portfolio", label: "Paper portfolio", icon: <Wallet className="size-4" /> },
+  { to: "/account", label: "Upstox account", icon: <Landmark className="size-4" />, admin: true },
   { to: "/autotrader", label: "Auto trader", icon: <Zap className="size-4" /> },
   { to: "/trades", label: "Trade history", icon: <History className="size-4" /> },
   { to: "/intelligence", label: "Market intelligence", icon: <Brain className="size-4" /> },
@@ -72,6 +76,7 @@ export function Layout() {
   const loc = useLocation();
   const me = useMe();
   const isAdmin = me?.role === "admin";
+  const realForMe = useAccountMode()?.mode === "real" && isAdmin;
   const health = useApi(api.health, []);
   useInterval(health.reload, 60_000, true);
   const models = useApi(api.models, []);
@@ -114,7 +119,7 @@ export function Layout() {
               }
             >
               {n.icon}
-              {n.label}
+              {n.to === "/portfolio" && realForMe ? "Real portfolio" : n.label}
             </NavLink>
           ))}
         </nav>
@@ -158,6 +163,7 @@ export function Layout() {
           </button>
           <SymbolSearch />
           <div className="ml-auto flex items-center gap-1">
+            <AccountSwitch />
             <StatusLine items={statusItems(health.data, health.error, ready)} />
             <NavLink
               to="/validation"
@@ -180,6 +186,7 @@ export function Layout() {
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 lg:px-8">
+          <AccountBanner />
           {health.data?.database_warning && (
             <div role="alert" className="mb-5 flex items-start gap-2.5 rounded-xl border border-transparent bg-down-soft px-4 py-3 text-sm text-down">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
