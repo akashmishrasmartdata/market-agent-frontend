@@ -31,9 +31,9 @@ It works in light and dark mode (the moon/sun button) and on phones. Press `/` o
 Start the backend first (see `../Backend/README.md`). Then:
 
 ```bash
-cp .env.example .env    # BACKEND_API_KEY = the backend's BACKEND_API_KEY
+cp .env.example .env    # BACKEND_URL = where the backend runs
 npm install
-npm run dev             # http://127.0.0.1:5400
+npm run dev             # http://127.0.0.1:5400: the sign-in page first
 ```
 
 `.env` settings:
@@ -41,7 +41,6 @@ npm run dev             # http://127.0.0.1:5400
 | Setting | Default | What it is |
 |---|---|---|
 | `BACKEND_URL` | `http://127.0.0.1:9400` | Where the backend runs. |
-| `BACKEND_API_KEY` | (none) | The backend's key. The frontend's server adds it to each request. |
 | `FRONTEND_HOST` | `127.0.0.1` | The address to listen on. |
 | `FRONTEND_PORT` | `5400` | The port. |
 
@@ -54,10 +53,39 @@ Everything else works without an LLM.
 
 ## Security
 
-The browser never sees the API key. It calls `/api/...`, and the frontend's server (Vite) forwards those calls to the
-backend with `X-API-Key` added. Anyone who can open the page can therefore use the backend through it. That is why it
-listens on `127.0.0.1` only. To serve it to others, put it behind a reverse proxy that requires a sign-in and adds the
-key itself, and serve `dist/` from there.
+The sign-in page always comes first. The admin signs in with the backend's `ADMIN_USERNAME` / `ADMIN_PASSWORD`, and
+everyone else with an account the admin made on the **Users** page (only the admin sees it). Only an active account
+can sign in. The browser sends its own token with every call. The frontend's server (Vite) only forwards `/api/...`
+and adds no key, so the API key never reaches the browser or the built files.
+
+## Host it on Render (Static Site, free)
+
+Built with `VITE_BACKEND_URL` set, the page calls the backend directly instead of `/api/...` and shows a sign-in page
+first. The API key never reaches the browser, and a static site uses none of Render's free instance hours and never
+sleeps.
+
+- **Admin:** the backend's `ADMIN_USERNAME` / `ADMIN_PASSWORD`. Only the admin sees the **Users** page, where it adds,
+  edits, switches on/off and deletes the other accounts.
+- **Users:** sign in with the username and password the admin gave them. Only an active account can sign in.
+- **Tokens:** a sign-in gives an access token (`ACCESS_TOKEN_HOURS`, 4) and a refresh token (`SESSION_DAYS`, 30). The
+  page renews the access token by itself, so nobody types the password again for 30 days. Switching an account off,
+  giving it a new password or deleting it signs it out of every browser at once.
+
+1. **The backend (its Render service → Environment):** set `ADMIN_USERNAME` (e.g. `admin`), `ADMIN_PASSWORD` (a long
+   password) and `CORS_ORIGINS=https://<your-static-site>.onrender.com` (the static site's address, no trailing slash).
+   Save; Render restarts it. The backend needs the build that has `POST /auth/login`.
+2. **The frontend (New → Static Site, this repository, branch `main`):**
+   - Build Command: `npm ci && npm run build`
+   - Publish Directory: `dist`
+   - Environment: `VITE_BACKEND_URL=https://<your-backend>.onrender.com` (read at build time: after changing it, deploy
+     again)
+   - Redirects/Rewrites: Source `/*`, Destination `/index.html`, Action **Rewrite** (so `/options-trial` and every other
+     page survive a reload)
+3. Open the static site's address, sign in as the admin, and add the users on the **Users** page. "Sign out" is at the
+   bottom of the menu. Changing `ADMIN_PASSWORD` signs the admin out; changing `BACKEND_API_KEY` signs everyone out.
+
+Node comes from `.node-version`. `npm run dev` on your own machine signs in the same way, through the `/api` proxy (no
+`VITE_BACKEND_URL`), against the backend in `BACKEND_URL`: that backend needs the sign-in build and `ADMIN_PASSWORD`.
 
 ## How it is built
 
@@ -66,6 +94,8 @@ key itself, and serve `dist/` from there.
   Up and down are shown with an arrow as well as a colour.
 - Code layout:
   - `src/lib/api.ts`: every backend call, plus plain-language error messages.
+  - `src/lib/auth.ts`: where the backend is (`/api` or `VITE_BACKEND_URL`) and the static site's sign-in (access +
+    refresh tokens, renewed by themselves). `src/lib/users.ts` + `src/pages/Users.tsx`: the admin's Users page.
   - `src/lib/types.ts`: the API's shapes.
   - `src/pages/`: one file per page.
   - `src/components/`: the shared pieces.

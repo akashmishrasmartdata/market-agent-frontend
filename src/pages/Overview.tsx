@@ -1,4 +1,4 @@
-import { ArrowRight, FlaskConical, Radar, Sparkles } from "lucide-react";
+import { ArrowRight, FlaskConical, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { TradingChart } from "../components/charts/TradingChart";
@@ -63,9 +63,6 @@ export default function Overview() {
         }
         right={
           <>
-            <Link to="/scan">
-              <Button icon={<Radar className="size-4" />}>Scan watchlist</Button>
-            </Link>
             <Link to="/assistant">
               <Button variant="primary" icon={<Sparkles className="size-4" />}>
                 Ask the AI assistant

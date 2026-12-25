@@ -66,7 +66,7 @@ function Contracts({ l4 }: { l4: Layer4 }) {
   if (!l4.considered?.length) return <p className="text-[13px] text-ink-2">{l4.why || "No contract in the chain."}</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-[13px] tabular-nums">
+      <table className="w-full min-w-[480px] text-[13px] tabular-nums">
         <thead>
           <tr className="text-left text-ink-3">
             <th className="py-1 pr-3 font-medium">Contract</th>
@@ -232,7 +232,7 @@ function Record({ d, onChanged }: { d: Overview; onChanged: () => void }) {
       </div>
       <p className="mb-4 text-[13px] text-ink-2">{v.why}</p>
       <div className="overflow-x-auto">
-        <table className="w-full text-[13px] tabular-nums">
+        <table className="w-full min-w-[640px] text-[13px] tabular-nums">
           <thead>
             <tr className="text-left text-ink-3">
               <th className="py-1 pr-3 font-medium">Setup</th>
@@ -285,7 +285,7 @@ function Decisions({ d }: { d: Overview }) {
       <CardHeader title="Recent signals" subtitle="Each signal the live trader read today, with the layer that stopped it, and the would-be trades followed to their end" />
       {d.decisions.length > 0 && (
         <div className="mb-4 overflow-x-auto">
-          <table className="w-full text-[13px]">
+          <table className="w-full min-w-[560px] text-[13px]">
             <thead>
               <tr className="text-left text-ink-3">
                 <th className="py-1 pr-3 font-medium">Time</th>
@@ -311,7 +311,7 @@ function Decisions({ d }: { d: Overview }) {
       )}
       {d.shadow_trades.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px] tabular-nums">
+          <table className="w-full min-w-[640px] text-[13px] tabular-nums">
             <thead>
               <tr className="text-left text-ink-3">
                 <th className="py-1 pr-3 font-medium">Day</th>
@@ -355,7 +355,7 @@ function Rules({ d }: { d: Overview }) {
       <CardHeader title="The rules (research version 1.0)" subtitle="Every engine is available; no setup needs all of them. Research decides the final configuration." />
       <p className="mb-4 text-[13px] text-ink-2">{d.description}</p>
       <div className="overflow-x-auto">
-        <table className="w-full text-[13px]">
+        <table className="w-full min-w-[640px] text-[13px]">
           <thead>
             <tr className="text-left text-ink-3">
               <th className="py-1 pr-3 font-medium">Engine</th>

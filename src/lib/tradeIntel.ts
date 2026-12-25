@@ -4,6 +4,7 @@
 // paper records; nothing here is a validated prediction.
 
 import { ApiError, http } from "./api";
+import { API_BASE } from "./auth";
 
 const { get, post, q } = http;
 
@@ -133,10 +134,14 @@ export type TiReadiness = { prediction: "DISABLED"; sessions: number; rows: numb
 export type TiRankRow = { sid: string; name: string; rank: number; score: number | null; trades: number; days: number; net: number; net_expectancy: number | null;
   expectancy_95: [number, number] | null; return_on_capital: number | null; profit_factor: number | null; max_drawdown: number | null; regime_consistency: number | null;
   risk_adjusted: number | null; win_rate: number | null; execution: number | null; completeness: number | null; metrics_used: number;
-  out_of_sample?: number | null; out_of_sample_trades?: number; pit_verified?: number | null };
+  /** The latest 30% of its trades (Phase 3.1: "recent period", never untouched out-of-sample data). */
+  recent_period?: number | null; recent_period_trades?: number; pit_verified?: number | null; win_rate_95?: [number, number] | null;
+  risk_adjusted_days?: number; risk_adjusted_basis?: string; mtm_drawdown?: number | null; mtm_drawdown_basis?: string;
+  completeness_counts?: { complete: number; incomplete: number; unknown: number; of: number } };
 export type TiRanking = { status: "PRELIMINARY"; period: string; weights: Record<string, number>; default_weights: Record<string, number>;
   metrics: Record<string, string>; warning: string; sample: { trades: number; days: number };
-  periods: { period: string; ranked: TiRankRow[]; not_ranked: { sid: string; name: string; why: string[]; trades: number; net: number }[]; note: string;
+  periods: { period: string; ranked: TiRankRow[]; not_ranked: { sid: string; name: string; why: string[]; trades: number; net: number;
+    risk_adjusted_days?: number; risk_adjusted_basis?: string }[]; note: string;
     gates: { min_trades: number; min_complete: number; min_sessions?: number; min_pit_verified?: number } }[];
   overlap: { a: string; b: string; overlap_share: number | null; daily_net_corr: number | null; days_both?: number }[] };
 export type TiShadowTrade = { _id: string; sid: string; strategy_name: string; day: string; entry_time: string | null; exit_time: string | null; open: boolean;
@@ -162,11 +167,14 @@ export type TiMatrix = {
   dimension: string; label: string; classes: string[]; rows: { key: string; name: string; cells: Record<string, TiCell>; trades: number }[];
   validation: "NOT VALIDATED"; note: string; dimensions: Record<string, string>; by: string; source: string; hypothetical: boolean;
 };
-export type TiEvalTotals = { looks: number; counts: Record<string, number>; top_reasons: { reason: string; looks: number }[]; changes_kept: number; changes_not_kept: number; runs: number };
+/** Looks (one a look), signals (SIGNAL_GENERATED) and executions (TRADE_EXECUTED) counted apart since Phase 3.1; outcomes: what came of each signal. */
+export type TiEvalTotals = { looks: number; signals?: number; executions?: number; outcomes?: Record<string, number>; counts: Record<string, number>;
+  top_reasons: { reason: string; looks: number }[]; changes_kept: number; changes_not_kept: number; runs: number; outcomes_unknown_runs?: number };
 export type TiEvaluations = {
   from: string; to: string; mode: string; statuses: string; note: string;
-  strategies: { sid: string; name: string; sessions: number; no_trade_sessions: number; minutes_on: number; totals: TiEvalTotals;
-    days: Record<string, { books: Record<string, TiEvalTotals>; availability: { minutes_on: number; minutes_off: number } | null }> }[];
+  strategies: { sid: string; name: string; sessions: number; no_trade_sessions: number; minutes_on: number; minutes_unobserved?: number; totals: TiEvalTotals;
+    days: Record<string, { books: Record<string, TiEvalTotals>;
+      availability: { minutes_on: number; minutes_off: number; minutes_unobserved?: number | null; by_book?: { version_id: string | null; book_id: string | null; minutes_on: number; minutes_off: number }[] } | null }> }[];
 };
 export type TiModelOutputs = {
   outputs: { strategy: string; strategy_version: string | null; model_status: string; execution_allowed: false; why: string }[];
@@ -194,13 +202,13 @@ export const tradeIntel = {
   modelSuitability: () => get<TiModelOutputs>("/v1/tradeintel/model/suitability"),
   /** Freezes the dataset's exact rows (written once, never replaced). */
   freezeDataset: (p: TiResearchQuery) =>
-    post<{ id: string; new: boolean; rows: number; chunks?: number; status: string }>(`/v1/tradeintel/dataset/freeze${q({ ...p, confirm: true })}`, {}),
+    post<{ id: string; new: boolean; ok: boolean; state: "VERIFIED"; rows: number; chunks?: number; status: string }>(`/v1/tradeintel/dataset/freeze${q({ ...p, confirm: true })}`, {}),
   shadow: (p: TiQuery) => get<TiShadow>(`/v1/tradeintel/shadow${q(p)}`),
   keepDataset: (p: TiResearchQuery) => post<{ id: string; new: boolean; rows: number; status: string }>(`/v1/tradeintel/dataset/version${q(p)}`, {}),
   suitability: () => get<TiSuitability>("/v1/tradeintel/suitability"),
-  /** A file through the frontend's proxy (it adds the API key). */
+  /** A file from the backend (fetch it with authHeaders(): the proxy adds the key, a static site sends its sign-in). */
   exportUrl: (dataset: TiExport, format: "csv" | "json" | "parquet", p: TiResearchQuery & { family?: string }) =>
-    `/api/v1/tradeintel/export${q({ dataset, format, ...p })}`,
+    `${API_BASE}/v1/tradeintel/export${q({ dataset, format, ...p })}`,
 };
 
 export const NOT_DEPLOYED =

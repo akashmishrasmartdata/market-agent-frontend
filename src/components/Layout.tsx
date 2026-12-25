@@ -12,10 +12,10 @@ import {
   Layers3,
   LayoutDashboard,
   ListChecks,
+  LogOut,
   Menu,
   Microscope,
   Moon,
-  Radar,
   Server,
   ShieldCheck,
   Sun,
@@ -27,22 +27,23 @@ import {
   Brain,
   X,
   Trophy,
+  UserCog,
   Zap,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
+import { signOut, useMe } from "../lib/auth";
 import { ALERTS_CHANGED, useApi, useEvery, useInterval, useTheme } from "../lib/hooks";
 import type { Health } from "../lib/types";
 import { useFeedback } from "./feedback";
 import { SymbolSearch } from "./SymbolSearch";
 import { cx } from "./ui";
 
-const NAV: { to: string; label: string; icon: ReactNode; end?: boolean }[] = [
+const NAV: { to: string; label: string; icon: ReactNode; end?: boolean; admin?: boolean }[] = [
   { to: "/", label: "Overview", icon: <LayoutDashboard className="size-4" />, end: true },
   { to: "/markets", label: "Markets", icon: <CandlestickChart className="size-4" /> },
   { to: "/options", label: "Option chain", icon: <Layers className="size-4" /> },
-  { to: "/scan", label: "Watchlist scan", icon: <Radar className="size-4" /> },
   { to: "/assistant", label: "AI assistant", icon: <Bot className="size-4" /> },
   { to: "/predictions", label: "Predictions", icon: <Target className="size-4" /> },
   { to: "/validation", label: "Model validation", icon: <FlaskConical className="size-4" /> },
@@ -62,12 +63,15 @@ const NAV: { to: string; label: string; icon: ReactNode; end?: boolean }[] = [
   { to: "/alerts", label: "Alerts", icon: <Bell className="size-4" /> },
   { to: "/agents", label: "Agents", icon: <Users className="size-4" /> },
   { to: "/system", label: "System", icon: <Server className="size-4" /> },
+  { to: "/users", label: "Users", icon: <UserCog className="size-4" />, admin: true },
 ];
 
 export function Layout() {
   const [theme, toggle] = useTheme();
   const [menu, setMenu] = useState(false);
   const loc = useLocation();
+  const me = useMe();
+  const isAdmin = me?.role === "admin";
   const health = useApi(api.health, []);
   useInterval(health.reload, 60_000, true);
   const models = useApi(api.models, []);
@@ -96,7 +100,7 @@ export function Layout() {
           </button>
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3" aria-label="Main">
-          {NAV.map((n) => (
+          {NAV.filter((n) => !n.admin || isAdmin).map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
@@ -114,12 +118,36 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="space-y-3 border-t border-line p-4">
-          <StatusList health={health.data} error={health.error} ready={ready} />
-          <div className="flex items-start gap-2 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
-            <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-up" aria-hidden />
-            <span>Paper trading only. Research, not investment advice.</span>
-          </div>
+        <div className="border-t border-line p-3">
+          {me && (
+            <div className="flex items-center gap-1">
+              <NavLink
+                to="/profile"
+                onClick={() => setMenu(false)}
+                title="Your profile"
+                className={({ isActive }) =>
+                  cx("flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-surface-2", isActive && "bg-accent-soft")
+                }
+              >
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-[11px] font-semibold text-accent-ink" aria-hidden>
+                  {(me.name || me.username).trim().slice(0, 1).toUpperCase()}
+                </span>
+                <span className="min-w-0 leading-tight">
+                  <span className="block truncate text-xs font-medium text-ink">{me.name || me.username}</span>
+                  <span className="block truncate text-[11px] text-ink-3">
+                    {isAdmin ? "Admin" : "User"} · Profile
+                  </span>
+                </span>
+              </NavLink>
+              <button
+                onClick={signOut}
+                className="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+              >
+                <LogOut className="size-3.5" aria-hidden />
+                Sign out
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -130,9 +158,15 @@ export function Layout() {
           </button>
           <SymbolSearch />
           <div className="ml-auto flex items-center gap-1">
-            <NavLink to="/validation" className="hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-ink-2 hover:bg-surface-2 md:flex">
+            <StatusLine items={statusItems(health.data, health.error, ready)} />
+            <NavLink
+              to="/validation"
+              aria-label="How reliable are the models?"
+              title="How reliable are the models?"
+              className="hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-ink-2 hover:bg-surface-2 md:flex"
+            >
               <ListChecks className="size-3.5" aria-hidden />
-              How reliable are the models?
+              <span className="xl:hidden 2xl:inline">How reliable are the models?</span>
             </NavLink>
             <AlertBell />
             <button
@@ -210,43 +244,105 @@ function AlertBell() {
   );
 }
 
-function StatusList({ health, error, ready }: { health?: Health; error: string | null; ready: number }) {
-  const items: { label: string; ok: boolean | null; text?: string; failText?: string; title: string }[] = error
-    ? [{ label: "Backend", ok: false, title: error }]
-    : [
-        { label: "Backend", ok: health ? health.ok : null, title: health ? `Version ${health.version}, database ${health.database}` : "Checking…" },
-        {
-          label: "Finance models",
-          ok: health ? Boolean(health.ml_server?.reachable) : null,
-          text: health?.ml_server?.reachable && ready ? `${ready} ready` : undefined,
-          title: health?.ml_server?.reachable ? "The ML server answers" : `The ML server is not reachable${health?.ml_server?.error ? ` (${String(health.ml_server.error)})` : ""}`,
-        },
-        {
-          label: "Market data",
-          ok: health?.market_data ? health.market_data.ok !== false : null,
-          text: health?.market_data?.provider === "upstox" ? "Upstox" : "Yahoo",
-          failText: "Yahoo (Upstox failing)",
-          title: health?.market_data?.error || health?.market_data?.covers || "Where prices come from",
-        },
-      ];
+type StatusItem = { key: string; label: string; short: string; ok: boolean | null; text: string; title: string };
+
+/** What the services are doing: the backend, the finance models, where prices come from and the AI model. */
+function statusItems(health: Health | undefined, error: string | null, ready: number): StatusItem[] {
+  if (error) return [{ key: "backend", label: "Backend", short: "Backend", ok: false, text: "Offline", title: error }];
+  const items: StatusItem[] = [
+    {
+      key: "backend",
+      label: "Backend",
+      short: "Backend",
+      ok: health ? health.ok : null,
+      text: health ? (health.ok ? "Online" : "Offline") : "Checking",
+      title: health ? `Backend: version ${health.version}, database ${health.database}` : "Checking the backend…",
+    },
+    {
+      key: "models",
+      label: "Finance models",
+      short: "Models",
+      ok: health ? Boolean(health.ml_server?.reachable) : null,
+      text: !health ? "Checking" : health.ml_server?.reachable ? (ready ? `${ready} ready` : "Online") : "Offline",
+      title: health?.ml_server?.reachable
+        ? `Finance models: the ML server answers${ready ? `, ${ready} models ready` : ""}`
+        : `Finance models: the ML server is not reachable${health?.ml_server?.error ? ` (${String(health.ml_server.error)})` : ""}`,
+    },
+    {
+      key: "data",
+      label: "Market data",
+      short: "Data",
+      ok: health?.market_data ? health.market_data.ok !== false : null,
+      text: !health?.market_data ? "Checking" : health.market_data.ok === false ? "Yahoo (Upstox failing)" : health.market_data.provider === "upstox" ? "Upstox" : "Yahoo",
+      title: `Market data: ${health?.market_data?.error || health?.market_data?.covers || "where prices come from"}`,
+    },
+  ];
   const llm = health?.llm?.model ? String(health.llm.model) : null;
+  if (llm) items.push({ key: "ai", label: "AI model", short: "AI", ok: null, text: llm, title: `The agents think with ${llm} (${String(health?.llm?.provider)})` });
+  return items;
+}
+
+function Dot({ ok, idle }: { ok: boolean | null; idle?: boolean }) {
+  if (idle) return null;
+  return <span className={cx("size-2 shrink-0 rounded-full", ok === null ? "pulse bg-ink-3" : ok ? "bg-[var(--status-good)]" : "bg-[var(--status-critical)]")} aria-hidden />;
+}
+
+/** Service status in the header: one line on wide screens, a small Status button with the same list on smaller ones. */
+function StatusLine({ items }: { items: StatusItem[] }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const checked = items.filter((i) => i.key !== "ai");
+  const overall = checked.some((i) => i.ok === false) ? false : checked.some((i) => i.ok === null) ? null : true;
+  const value = (i: StatusItem) => (i.ok === false ? "text-down" : "text-ink-2");
   return (
-    <ul className="space-y-1.5 text-xs" aria-label="Service status">
-      {items.map((i) => (
-        <li key={i.label} className="flex items-center justify-between gap-2" title={i.title}>
-          <span className="text-ink-2">{i.label}</span>
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            <span className={cx("size-2 rounded-full", i.ok === null ? "pulse bg-ink-3" : i.ok ? "bg-[var(--status-good)]" : "bg-[var(--status-critical)]")} aria-hidden />
-            <span className={i.ok === false ? "text-down" : "text-ink-2"}>{i.ok === null ? "Checking" : i.ok ? i.text || "Online" : i.failText || "Offline"}</span>
-          </span>
-        </li>
-      ))}
-      {llm && (
-        <li className="flex items-center justify-between gap-2" title={`The agents think with ${llm} (${String(health?.llm?.provider)})`}>
-          <span className="text-ink-2">AI model</span>
-          <span className="truncate font-medium text-ink-2">{llm}</span>
-        </li>
-      )}
-    </ul>
+    <>
+      <ul className="mr-1 hidden items-center divide-x divide-line text-xs xl:flex" aria-label="Service status">
+        {items.map((i) => (
+          <li key={i.key} className="flex items-center gap-1.5 px-2.5 first:pl-0" title={i.title}>
+            <span className="text-ink-3">{i.short}</span>
+            <Dot ok={i.ok} idle={i.key === "ai"} />
+            <span className={cx("max-w-40 truncate font-medium", value(i))}>{i.text}</span>
+          </li>
+        ))}
+      </ul>
+      <div ref={box} className="relative xl:hidden">
+        <button
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-label={`Service status: ${overall === false ? "something is offline" : overall ? "all online" : "checking"}`}
+          className={cx("flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-surface-2 hover:text-ink", open && "bg-surface-2 text-ink")}
+        >
+          <Dot ok={overall} />
+          <span className="hidden sm:inline">Status</span>
+        </button>
+        {open && (
+          <ul
+            aria-label="Service status"
+            className="absolute right-0 top-11 z-40 w-64 max-w-[calc(100vw-2rem)] space-y-2 rounded-xl border border-line bg-surface p-3 text-xs shadow-xl"
+          >
+            {items.map((i) => (
+              <li key={i.key} className="flex items-center justify-between gap-3" title={i.title}>
+                <span className="shrink-0 text-ink-2">{i.label}</span>
+                <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
+                  <Dot ok={i.ok} idle={i.key === "ai"} />
+                  <span className={cx("truncate", value(i))}>{i.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
   );
 }

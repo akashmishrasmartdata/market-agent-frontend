@@ -58,7 +58,8 @@ export type Applied = {
 };
 
 export type OptimizerView = {
-  settings: { auto_apply: boolean; every_days: number; days: number; paper_only: boolean; single_strategy?: boolean };
+  /** auto_apply: in effect now; auto_apply_setting: the owner's saved choice; auto_apply_allowed: the server's OPTIMIZER_AUTO_APPLY (off by default). */
+  settings: { auto_apply: boolean; every_days: number; days: number; paper_only: boolean; single_strategy?: boolean; auto_apply_setting?: boolean; auto_apply_allowed?: boolean };
   status:
     | { state: "idle" }
     | { state: "running"; strategy: string; name: string; started_at: number; progress: number; step: string; trigger: string }

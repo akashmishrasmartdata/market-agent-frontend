@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { API_BASE, ensureFresh, withToken } from "./auth";
 import type { Quote } from "./types";
 
 /** One trade pushed by the backend (GET /v1/market/stream, from Upstox's WebSocket feed). */
@@ -72,7 +73,7 @@ class LiveStore {
       this.setLive(false);
       return;
     }
-    const es = new EventSource(`/api/v1/market/stream?symbols=${encodeURIComponent(key)}`);
+    const es = new EventSource(withToken(`${API_BASE}/v1/market/stream?symbols=${encodeURIComponent(key)}`));
     this.es = es;
     es.onmessage = (e) => {
       try {
@@ -94,7 +95,20 @@ class LiveStore {
       es.close();
       this.setLive(false);
     });
-    es.onerror = () => this.setLive(false); // the browser reconnects by itself
+    es.onerror = () => {
+      this.setLive(false);
+      // The browser reconnects by itself, with the same address. That address carries an access token that may have
+      // run out meanwhile (a refused reconnect is never tried again), so it reconnects itself with a fresh one.
+      if (this.es !== es) return;
+      es.close();
+      this.es = null;
+      this.current = "";
+      window.setTimeout(() => {
+        void ensureFresh()
+          .catch(() => undefined)
+          .finally(() => this.schedule());
+      }, 3000);
+    };
   }
 
   private setLive(v: boolean) {

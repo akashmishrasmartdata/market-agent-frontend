@@ -1,3 +1,4 @@
+import { API_BASE, DIRECT, authHeaders, ensureFresh, renewAfterRefusal } from "./auth";
 import type {
   AtpsInfo,
   BacktestScore,
@@ -72,14 +73,17 @@ export class ApiError extends Error {
 /** A skill that ran but could not do its job (bad symbol, a model that did not answer...). */
 export class ToolError extends Error {}
 
-const BACKEND_DOWN = "The backend did not answer. Check that it is running (BACKEND_URL in Frontend/.env says where) and try again; a free Render backend that was asleep needs about a minute to wake.";
+const BACKEND_DOWN = DIRECT
+  ? "The backend did not answer. A free Render backend that was asleep needs about a minute to wake: try again shortly."
+  : "The backend did not answer. Check that it is running (BACKEND_URL in Frontend/.env says where) and try again; a free Render backend that was asleep needs about a minute to wake.";
 
-async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, retried = false): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    await ensureFresh(); // renew the access token first when it is about to run out
+    res = await fetch(`${API_BASE}${path}`, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: { ...authHeaders(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
@@ -87,6 +91,9 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
     if ((e as Error).name === "AbortError") throw e;
     throw new ApiError(0, BACKEND_DOWN);
   }
+  // Refused: renew the access token once with the refresh token and ask again (no password needed). When the refresh
+  // is refused too (switched off, deleted, new password), the page goes back to the sign-in.
+  if (res.status === 401 && !retried && (await renewAfterRefusal())) return request<T>(method, path, body, signal, true);
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let json: unknown = null;
@@ -257,8 +264,8 @@ export const api = {
 export function friendlyError(e: unknown): string {
   if (e instanceof ToolError) return capitalize(e.message);
   if (e instanceof ApiError) {
-    if (e.status === 401) return "The frontend's key does not match the backend's. Put the backend's BACKEND_API_KEY in Frontend/.env and restart the frontend.";
-    if (e.status === 503 && /BACKEND_API_KEY/.test(e.message)) return "The backend has no API key set. Set BACKEND_API_KEY in Backend/.env, use the same key in Frontend/.env, and restart both.";
+    if (e.status === 401) return "Your sign-in has ended. Sign in again.";
+    if (e.status === 503 && /BACKEND_API_KEY/.test(e.message)) return "The backend has no API key set. Set BACKEND_API_KEY in the backend's environment and restart it.";
     if (e.status === 404 && e.message === "Not Found") return "The backend does not have this feature yet (it is an older build). Rebuild and restart the backend, then try again.";
     return capitalize(e.message);
   }

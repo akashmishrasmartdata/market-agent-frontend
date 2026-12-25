@@ -233,24 +233,6 @@ export type StrategyResult = {
   win_rate: number | null;
 };
 
-export type ScanRow = {
-  symbol: string;
-  name?: string;
-  currency?: string;
-  unit?: string;
-  last_close?: number;
-  predicted_close?: number;
-  expected_return_pct?: number;
-  prob_up?: number;
-  risk_adjusted?: number;
-  risk_level?: string;
-  best_skill?: number | null;
-  rank?: number;
-  error?: string;
-};
-
-export type Scan = { horizon_days: number; ranked: ScanRow[]; failed: ScanRow[]; how_to_read: string };
-
 export type MacroRow = { name: string; symbol: string; currency?: string; unit?: string; as_of?: string; last?: number; change_1d_pct?: number; change_1m_pct?: number; error?: string };
 
 // --- agents -----------------------------------------------------------------------------------------------------------

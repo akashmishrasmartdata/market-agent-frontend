@@ -193,7 +193,7 @@ export function Optimizer() {
             <label className="flex items-center gap-2 text-ink-2">
               <Switch
                 on={d.settings.auto_apply && d.settings.paper_only && !d.settings.single_strategy}
-                disabled={!d.settings.paper_only || !!d.settings.single_strategy || busy === "settings"}
+                disabled={!d.settings.paper_only || !!d.settings.single_strategy || d.settings.auto_apply_allowed === false || busy === "settings"}
                 onChange={(on) => save({ auto_apply: on })}
                 label="Apply changes that pass automatically"
               />
@@ -208,6 +208,11 @@ export function Optimizer() {
               <Segmented size="sm" label="Days of bars" value={d.settings.days} onChange={(x) => save({ days: x })} options={[120, 250].map((x) => ({ value: x, label: `${x} days` }))} />
             </span>
           </div>
+          {d.settings.auto_apply_allowed === false && !d.settings.single_strategy && (
+            <Notice tone="accent" className="mt-3">
+              Automatic apply is off on this server (OPTIMIZER_AUTO_APPLY is not set): a change that passes is only proposed. Paper-test it, then apply it by hand.
+            </Notice>
+          )}
           {d.settings.single_strategy ? (
             <Notice tone="accent" className="mt-3">
               Single-strategy mode: the strategy is never changed by itself. A change that passes is only proposed; paper-test it, then apply it by hand.

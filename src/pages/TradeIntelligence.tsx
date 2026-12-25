@@ -4,6 +4,7 @@ import { useFeedback } from "../components/feedback";
 import { MarketCore, ResultBadge, TradeIntel, dayText, daysBefore, istToday, rs2, share, signTone, signed, tone } from "../components/tradeIntel";
 import { Badge, Button, Card, CardHeader, ErrorNote, Loading, Notice, PageHeader, Segmented, Stat, Tabs, cx, inputClass } from "../components/ui";
 import { friendlyError } from "../lib/api";
+import { authHeaders } from "../lib/auth";
 import { num } from "../lib/format";
 import { useApi, useEvery } from "../lib/hooks";
 import { optTrial } from "../lib/optTrial";
@@ -582,14 +583,19 @@ function Looks({ p }: { p: TiQuery }) {
             <Notice>No evaluations recorded on these dates (they are recorded from the Phase 3 recorder on; earlier days have none).</Notice>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1000px] text-[13px] tabular-nums">
+              <table className="w-full min-w-[1200px] text-[13px] tabular-nums">
                 <thead>
                   <tr className="border-y border-line bg-surface-2 text-left text-ink-3">
                     <th className={cx(th, "pl-3")}>Strategy</th>
                     <th className={cx(th, "text-right")}>Sessions</th>
                     <th className={cx(th, "text-right")} title="Sessions it looked at without a trade">No trade</th>
                     <th className={cx(th, "text-right")} title="Minutes switched on, sampled once a minute">Minutes on</th>
-                    <th className={cx(th, "text-right")}>Looks</th>
+                    <th className={cx(th, "text-right")} title="Session minutes the recorder did not watch (down or not holding the lease): never counted as no-trade time">
+                      Not watched
+                    </th>
+                    <th className={cx(th, "text-right")} title="One a look">Looks</th>
+                    <th className={cx(th, "text-right")} title="Signals the strategy's rules gave (SIGNAL_GENERATED)">Signals</th>
+                    <th className={cx(th, "text-right")} title="Signals entered as paper trades (TRADE_EXECUTED)">Executed</th>
                     <th className={th}>What the looks found</th>
                     <th className={cx(th, "pr-3")}>Most frequent reasons</th>
                   </tr>
@@ -601,12 +607,24 @@ function Looks({ p }: { p: TiQuery }) {
                       <td className="py-2 pr-3 text-right">{g.sessions}</td>
                       <td className="py-2 pr-3 text-right">{g.no_trade_sessions}</td>
                       <td className="py-2 pr-3 text-right">{num(g.minutes_on, 0)}</td>
+                      <td className="py-2 pr-3 text-right text-ink-3">{g.minutes_unobserved != null ? num(g.minutes_unobserved, 0) : "—"}</td>
                       <td className="py-2 pr-3 text-right">{num(g.totals.looks, 0)}</td>
+                      <td className="py-2 pr-3 text-right">{g.totals.signals != null ? num(g.totals.signals, 0) : "—"}</td>
+                      <td className="py-2 pr-3 text-right">{g.totals.executions != null ? num(g.totals.executions, 0) : "—"}</td>
                       <td className="py-2 pr-3 text-xs text-ink-2">
                         {Object.entries(g.totals.counts)
                           .sort((a, b) => b[1] - a[1])
                           .map(([k, v]) => `${STATUS_LABEL[k] ?? k} ${num(v, 0)} (${share(g.totals.looks ? v / g.totals.looks : null)})`)
                           .join(" · ")}
+                        {g.totals.outcomes && Object.keys(g.totals.outcomes).length > 0 && (
+                          <div className="mt-1 text-ink-3">
+                            Signal outcomes:{" "}
+                            {Object.entries(g.totals.outcomes)
+                              .sort((a, b) => b[1] - a[1])
+                              .map(([k, v]) => `${STATUS_LABEL[k] ?? k} ${num(v, 0)}`)
+                              .join(" · ")}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2 pr-3 text-xs text-ink-3">
                         {g.totals.top_reasons
@@ -862,7 +880,7 @@ function Research({ p: base }: { p: TiQuery }) {
   const download = async (format: "csv" | "json" | "parquet") => {
     setBusy(format);
     try {
-      const res = await fetch(tradeIntel.exportUrl(what, format, { ...p, family: what === "ml" && family ? family : undefined }));
+      const res = await fetch(tradeIntel.exportUrl(what, format, { ...p, family: what === "ml" && family ? family : undefined }), { headers: authHeaders() });
       if (!res.ok) {
         let detail = "";
         try {
@@ -890,14 +908,14 @@ function Research({ p: base }: { p: TiQuery }) {
   const freeze = async () => {
     const ok = await confirm({
       title: "Freeze this dataset?",
-      body: "Its exact rows, feature schema and parts are written once and never replaced: a trade recorded later never changes it. Nothing is trained.",
+      body: "Its exact rows, feature schema and parts are written once and never replaced, then read back and checked: only a dataset that verifies is frozen. A trade recorded later never changes it. Nothing is trained.",
       confirmLabel: "Freeze",
     });
     if (!ok) return;
     setBusy("freeze");
     try {
       const r = await tradeIntel.freezeDataset(p);
-      toast(r.new ? `Dataset ${r.id} frozen (${r.rows} rows).` : `Dataset ${r.id} was already frozen: the same records give the same dataset.`, "ok");
+      toast(r.new ? `Dataset ${r.id} frozen and verified (${r.rows} rows).` : `Dataset ${r.id} was already frozen and still verifies: the same records give the same dataset.`, "ok");
     } catch (e) {
       toast(tiError(e, friendlyError), "error");
     } finally {
@@ -1122,7 +1140,7 @@ const METRIC_LABEL: Record<string, string> = {
   risk_adjusted: "Risk-adjusted",
   win_rate: "Win rate",
   execution: "Execution",
-  out_of_sample: "Out of sample",
+  recent_period: "Recent period",
 };
 
 const GROUP_BY: { value: TiGroupBy; label: string }[] = [
@@ -1189,7 +1207,7 @@ function Ranking({ p }: { p: TiQuery }) {
                   <th className={cx(th, "text-right")}>Profit factor</th>
                   <th className={cx(th, "text-right")}>Max drawdown</th>
                   <th className={cx(th, "text-right")}>Win rate</th>
-                  <th className={cx(th, "text-right")} title="Average net of its latest 30% of trades (by entry time)">Out of sample</th>
+                  <th className={cx(th, "text-right")} title="Average net of its latest 30% of trades (by entry time): a recent period of the same paper record, not untouched out-of-sample data">Recent period</th>
                   <th className={cx(th, "pr-3 text-right")}>Execution</th>
                 </tr>
               </thead>
@@ -1207,7 +1225,7 @@ function Ranking({ p }: { p: TiQuery }) {
                     <td className="py-2 pr-3 text-right">{x.profit_factor != null ? num(x.profit_factor, 2) : "—"}</td>
                     <td className="py-2 pr-3 text-right text-down">{rs2(x.max_drawdown)}</td>
                     <td className="py-2 pr-3 text-right">{x.win_rate != null ? `${num(x.win_rate, 0)}%` : "—"}</td>
-                    <td className={cx("py-2 pr-3 text-right", tone(x.out_of_sample ?? null))}>{rs2(x.out_of_sample ?? null)}</td>
+                    <td className={cx("py-2 pr-3 text-right", tone(x.recent_period ?? null))}>{rs2(x.recent_period ?? null)}</td>
                     <td className="py-2 pr-3 text-right">{x.execution != null ? `${num(100 * x.execution, 0)}%` : "—"}</td>
                   </tr>
                 ))}
