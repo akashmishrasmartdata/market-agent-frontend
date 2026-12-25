@@ -103,8 +103,12 @@ function Month({ y, m, max, marked, a, b, hover, onPick, onHover }: {
   );
 }
 
-export function DateRangePicker({ value, onChange, max, marked, label = "Dates" }: {
+export type DayPreset = { label: string; r: DayRange };
+
+export function DateRangePicker({ value, onChange, max, marked, label = "Dates", presets: own }: {
   value: DayRange; onChange: (r: DayRange) => void; max: string; marked?: Set<string>; label?: string;
+  /** The quick choices on the left (default: All days, Today, … Last month). */
+  presets?: DayPreset[];
 }) {
   const [open, setOpen] = useState(false);
   const [a, setA] = useState<string | null>(value.from);
@@ -172,9 +176,9 @@ export function DateRangePicker({ value, onChange, max, marked, label = "Dates" 
         <span className="tabular-nums">{rangeLabel(value)}</span>
       </button>
       {open && (
-        <div role="dialog" aria-label="Pick dates" className="absolute left-0 top-full z-40 mt-1 flex rounded-xl border border-line bg-surface shadow-xl">
-          <div className="flex w-36 flex-col gap-0.5 border-r border-line p-2">
-            {presets(max).map((p) => (
+        <div role="dialog" aria-label="Pick dates" className="absolute left-0 top-full z-40 mt-1 flex max-w-[calc(100vw-1.5rem)] flex-col rounded-xl border border-line bg-surface shadow-xl sm:flex-row">
+          <div className="flex flex-wrap gap-0.5 border-b border-line p-2 sm:w-36 sm:flex-col sm:flex-nowrap sm:border-b-0 sm:border-r">
+            {(own ?? presets(max)).map((p) => (
               <button
                 key={p.label}
                 type="button"
@@ -189,11 +193,13 @@ export function DateRangePicker({ value, onChange, max, marked, label = "Dates" 
             ))}
           </div>
           <div className="p-3">
-            <div className="flex items-start gap-4">
+            <div className="flex items-start gap-2 sm:gap-4">
               <button type="button" onClick={() => setView(prev)} aria-label="Earlier month" className="mt-0.5 rounded-md p-1 text-ink-2 hover:bg-surface-2">
                 <ChevronLeft className="size-4" />
               </button>
-              <Month y={prev[0]} m={prev[1]} max={max} marked={marked} a={a} b={b} hover={hover} onPick={pick} onHover={setHover} />
+              <div className="hidden sm:block">
+                <Month y={prev[0]} m={prev[1]} max={max} marked={marked} a={a} b={b} hover={hover} onPick={pick} onHover={setHover} />
+              </div>
               <Month y={vy} m={vm} max={max} marked={marked} a={a} b={b} hover={hover} onPick={pick} onHover={setHover} />
               <button
                 type="button"
@@ -205,7 +211,7 @@ export function DateRangePicker({ value, onChange, max, marked, label = "Dates" 
                 <ChevronRight className="size-4" />
               </button>
             </div>
-            <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
               <span className="text-xs text-ink-3">
                 {!a ? "Click a day, or a first and a last day." : !b ? `${dayLabel(a)}: click Apply for this day, or click a last day.` : rangeLabel(draft)}
               </span>

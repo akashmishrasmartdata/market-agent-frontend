@@ -63,6 +63,70 @@ export type Summary = {
   errors: Record<string, string>;
   totals: { invested: number; holdings_value: number; holdings_pnl: number; day_change: number; positions_pnl: number; open_positions: number };
 };
+// Earlier trades analysed (GET /v1/account/analysis): fills matched into closed trades on the server, every figure computed there.
+export type TradeKind = "CE" | "PE" | "FUT" | "EQ";
+export type ClosedTrade = {
+  contract: string; key: string; underlying: string; kind: TradeKind; segment: string; exchange: string | null; expiry: string | null; strike: number | null;
+  direction: "long" | "short"; qty: number; entry_day: string; exit_day: string; entry_price: number; exit_price: number; buy_value: number; sell_value: number;
+  pnl: number; pnl_pct: number | null; days_held: number; same_day: boolean; dte: number | null; weekday: string;
+};
+export type Fill = {
+  day: string; side: "buy" | "sell"; qty: number; price: number; value: number; underlying: string; kind: TradeKind; contract: string; key: string; segment: string;
+  exchange: string | null; expiry: string | null; strike: number | null; trade_id: string; isin: string | null; scrip_name: string | null;
+};
+export type OpenLot = {
+  contract: string; key: string; underlying: string; kind: TradeKind; segment: string; direction: "long" | "short"; qty: number; price: number; value: number;
+  since: string; expiry: string | null; ended: boolean; note: string;
+};
+export type GroupRow = {
+  name: string; pnl: number; trades: number; wins: number; losses: number; win_rate: number | null; gross_profit: number; gross_loss: number;
+  profit_factor: number | null; avg: number | null; turnover?: number;
+};
+export type DailyRow = { day: string; pnl: number; cum: number; drawdown: number; trades: number; wins: number; losses: number; turnover: number; fills: number };
+export type Kpis = {
+  realised_pnl: number; trades: number; wins: number; losses: number; flat: number; win_rate: number | null; gross_profit: number; gross_loss: number;
+  profit_factor: number | null; avg_win: number | null; avg_loss: number | null; payoff: number | null; expectancy: number | null;
+  best_trade: { contract: string; pnl: number; day: string } | null; worst_trade: { contract: string; pnl: number; day: string } | null;
+  fills: number; buy_value: number; sell_value: number; turnover: number; days_traded: number; days_closed: number; green_days: number; red_days: number;
+  best_day: { day: string; pnl: number } | null; worst_day: { day: string; pnl: number } | null;
+  max_drawdown: number; max_drawdown_day: string | null; max_drawdown_from: string | null; win_streak: number; loss_streak: number;
+  avg_days_held: number | null; same_day_trades: number; carried_trades: number; open_lots: number; ended_without_close: number;
+  ended_without_close_value: number; underlyings: number;
+};
+export type StatementRow = {
+  name: string | null; isin: string | null; type: string | null; segment: string; qty: number | null; buy_date: string | null; buy_avg: number | null;
+  buy_amount: number | null; sell_date: string | null; sell_avg: number | null; sell_amount: number | null; pnl: number | null;
+};
+export type Charges = Record<"total" | "brokerage" | "gst" | "stt" | "stamp_duty" | "transaction" | "clearing" | "others" | "sebi_turnover" | "demat_transaction", number>;
+export type AnalysisFilters = { underlying: string[]; kind: TradeKind[]; expiry: string[]; direction: "" | "long" | "short"; holding: "" | "same_day" | "carried"; result: "" | "win" | "loss" };
+export type Analysis = {
+  range: { start: string; end: string; segment: string };
+  fetched_at: string | null;
+  errors: Record<string, string>;
+  truncated: string[];
+  filters: AnalysisFilters;
+  filtered: boolean;
+  options: { underlyings: string[]; kinds: TradeKind[]; expiries: string[] };
+  kpis: Kpis;
+  daily: DailyRow[];
+  monthly: GroupRow[];
+  by_underlying: GroupRow[];
+  by_kind: GroupRow[];
+  by_weekday: GroupRow[];
+  by_dte: GroupRow[];
+  by_holding: GroupRow[];
+  by_direction: GroupRow[];
+  distribution: { lo: number; hi: number; count: number; pnl: number }[];
+  charges: Charges | null;
+  all_trades_pnl: number;
+  net_pnl: number | null;
+  trips: ClosedTrade[];
+  fills: Fill[];
+  open: OpenLot[];
+  statement: { rows: StatementRow[]; count: number; pnl: number | null };
+};
+export type AnalysisQuery = { start: string; end: string; segment: string; fresh?: boolean } & AnalysisFilters;
+
 export type OrderType = "market" | "limit" | "stop" | "stop_limit";
 export type RealOrderIn = { symbol: string; side: "buy" | "sell"; qty: number; order_type: OrderType; price?: number; trigger?: number; product: "I" | "D" };
 export type OrderResult = { status: string; order_id: string | null; filled_qty: number; avg_price: number | null; note: string; value?: number };
@@ -78,6 +142,13 @@ export const account = {
   orders: () => http.get<{ orders: RealOrder[] }>("/v1/account/orders"),
   trades: () => http.get<{ trades: RealTrade[] }>("/v1/account/trades"),
   history: (start: string, end: string, segment: string) => http.get<{ trades: HistoryTrade[] }>(`/v1/account/history${http.q({ start, end, segment })}`),
+  analysis: (a: AnalysisQuery) =>
+    http.get<Analysis>(
+      `/v1/account/analysis${http.q({
+        start: a.start, end: a.end, segment: a.segment, underlying: a.underlying.join(","), kind: a.kind.join(","), expiry: a.expiry.join(","),
+        direction: a.direction, holding: a.holding, result: a.result, fresh: a.fresh ? "true" : undefined,
+      })}`,
+    ),
   place: (o: RealOrderIn) => http.post<OrderResult>("/v1/account/orders", o),
   cancel: (orderId: string) => http.del(`/v1/account/orders/${encodeURIComponent(orderId)}`) as unknown as Promise<OrderResult>,
   exit: (instrument_key: string, product: string) => http.post<OrderResult>("/v1/account/positions/exit", { instrument_key, product }),

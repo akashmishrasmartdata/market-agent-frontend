@@ -30,6 +30,9 @@
   --warn: #8a5a00;
   --warn-soft: rgba(251, 179, 21, 0.16);
   --status-good: #0aac23;
+  /* profit / loss marks in charts: the validated blue-red diverging pair (green-red fails red-green colour blindness) */
+  --pnl-gain: #257de0;
+  --pnl-loss: #ec4647;
   --status-warning: #fbb315;
   --status-serious: #f18a59;
   --status-critical: #dc3c3d;
@@ -61,6 +64,8 @@
   --down-soft: rgba(235, 98, 99, 0.13);
   --warn: #fbb315;
   --warn-soft: rgba(251, 179, 21, 0.12);
+  --pnl-gain: #338ced;
+  --pnl-loss: #eb6263;
   --shadow: none;
 }
 

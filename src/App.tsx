@@ -20,6 +20,7 @@ const Alerts = lazy(() => import("./pages/Alerts"));
 const Events = lazy(() => import("./pages/Events"));
 const Portfolio = lazy(() => import("./pages/Portfolio"));
 const RealAccount = lazy(() => import("./pages/RealAccount"));
+const RealTrades = lazy(() => import("./pages/RealTrades"));
 const Options = lazy(() => import("./pages/Options"));
 const AutoTrader = lazy(() => import("./pages/AutoTrader"));
 const TradeHistory = lazy(() => import("./pages/TradeHistory"));
@@ -79,6 +80,7 @@ const routes: RouteObject[] = [
       { path: "/options", element: page(<Options />) },
       { path: "/portfolio", element: page(<PortfolioOfAccount />) },
       { path: "/account", element: page(<RealAccount />) },
+      { path: "/account/trades", element: page(<RealTrades />) },
       { path: "/autotrader", element: page(<AutoTrader />) },
       { path: "/trades", element: page(<TradeHistory />) },
       { path: "/trades/:id", element: page(<TradeReportPage />) },

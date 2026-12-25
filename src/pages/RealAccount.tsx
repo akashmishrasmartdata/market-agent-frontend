@@ -1,10 +1,12 @@
 // The owner's real Upstox account: the daily sign-in, the Demo / Real switch, funds, holdings, positions, orders, trades,
-// earlier trades, real orders by hand, and which agents may trade real money. The admin only.
+// real orders by hand, and which agents may trade real money. The admin only. Earlier trades have their own page
+// (Trades & P&L, pages/RealTrades.tsx), the second tab at the top.
 
 import { Bot, CircleCheck, CircleX, Copy, Landmark, LogIn, LogOut, RefreshCw, ShieldAlert, ShoppingCart, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { RealDialog } from "../components/AccountSwitch";
+import { AccountTabs } from "../components/AccountTabs";
 import { useFeedback } from "../components/feedback";
 import { SymbolPicker } from "../components/SymbolPicker";
 import { Badge, Button, Card, CardHeader, Empty, ErrorNote, Field, Loading, Notice, PageHeader, Segmented, Stat, Tabs, cx, inputClass } from "../components/ui";
@@ -114,6 +116,7 @@ function Owner() {
 
   return (
     <div className="space-y-6">
+      <AccountTabs />
       <PageHeader
         title="Upstox account"
         subtitle="Your real account at Upstox: sign in once a day, see what it holds, place real orders, and choose which agents may trade real money."
@@ -299,7 +302,7 @@ function LimitCard({ s, onSaved }: { s: AccountState; onSaved: () => void }) {
   );
 }
 
-type Tab = "positions" | "holdings" | "orders" | "trades" | "history";
+type Tab = "positions" | "holdings" | "orders" | "trades";
 
 function Live({ s }: { s: AccountState }) {
   const sum = useApi(() => account.summary(), []);
@@ -329,7 +332,6 @@ function Live({ s }: { s: AccountState }) {
               { value: "holdings", label: `Holdings${d?.holdings ? ` (${d.holdings.length})` : ""}` },
               { value: "orders", label: "Orders today" },
               { value: "trades", label: "Trades today" },
-              { value: "history", label: "Earlier trades" },
             ]}
           />
           <div className="pt-4">
@@ -337,7 +339,11 @@ function Live({ s }: { s: AccountState }) {
             {tab === "holdings" && <Holdings d={d} />}
             {tab === "orders" && <Orders realOn={s.real_on} />}
             {tab === "trades" && <Trades />}
-            {tab === "history" && <History />}
+            {tab === "trades" && (
+              <Link to="/account/trades" className="mt-3 inline-flex text-sm font-medium text-accent hover:underline">
+                Earlier trades, with P&L and charts: Trades & P&L →
+              </Link>
+            )}
           </div>
         </Card>
       </div>
@@ -557,56 +563,6 @@ function Trades() {
         </tr>
       ))}
     </Table>
-  );
-}
-
-function History() {
-  const today = new Date();
-  const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  const [start, setStart] = useState(iso(new Date(today.getTime() - 30 * 86400000)));
-  const [end, setEnd] = useState(iso(today));
-  const [segment, setSegment] = useState("EQ");
-  const h = useApi(() => account.history(start, end, segment), [start, end, segment]);
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label="From">
-          <input type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} className={inputClass} />
-        </Field>
-        <Field label="To">
-          <input type="date" value={end} min={start} max={iso(today)} onChange={(e) => setEnd(e.target.value)} className={inputClass} />
-        </Field>
-        <Segmented
-          value={segment}
-          onChange={setSegment}
-          label="Segment"
-          options={[
-            { value: "EQ", label: "Equity" },
-            { value: "FO", label: "F&O" },
-            { value: "COM", label: "Commodity" },
-            { value: "CD", label: "Currency" },
-          ]}
-        />
-      </div>
-      {h.error && <ErrorNote message={h.error} onRetry={h.reload} />}
-      {!h.data && !h.error && <Loading />}
-      {h.data && !h.data.trades.length && <Empty title="No trades in these dates" />}
-      {h.data && h.data.trades.length > 0 && (
-        <Table head={["Day", "Trade", "Qty", "Price", "Amount"]}>
-          {h.data.trades.map((x, i) => (
-            <tr key={x.trade_id || i} className="border-b border-line last:border-b-0">
-              <td className="num whitespace-nowrap px-2 py-2.5 text-xs text-ink-2">{x.day}</td>
-              <td className="px-2 py-2.5 font-medium text-ink">
-                <span className={x.side === "buy" ? "text-up" : "text-down"}>{x.side.toUpperCase()}</span> {x.symbol}
-              </td>
-              <td className="num px-2 text-right">{x.qty}</td>
-              <td className="num px-2 text-right">{rs(x.price)}</td>
-              <td className="num px-2 text-right">{rs(x.amount ?? (x.price ? x.price * x.qty : null), 0)}</td>
-            </tr>
-          ))}
-        </Table>
-      )}
-    </div>
   );
 }
 
