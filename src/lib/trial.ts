@@ -1,6 +1,7 @@
 // The strategy trial (backend app/trading/trial.py, routes /v1/trading/trial): eleven published strategies on their
 // published rules, each in a paper book of its own (₹10 lakh), side by side. Switching one on or off is its own strategy
-// switch (api.switchStrategy). Paper only: no order is ever sent.
+// switch (api.switchStrategy). In market hours the books trade live (app/trading/trial_live.py, STRATEGY_TRIAL_LIVE):
+// the open's orders, the stops, the SAR's buy stops and Bollinger's 5-minute bars. Paper only: no order is ever sent.
 
 import { http } from "./api";
 
@@ -15,7 +16,9 @@ export type TrialClosed = {
   rules_version?: number | null;
 };
 /** An order placed at a close, filled at the next session's open (the realistic fill). */
-export type TrialOrder = { symbol: string; side: "buy" | "sell"; why: string; placed: string; init_stop?: number };
+export type TrialOrder = { symbol: string; side: "buy" | "sell"; why: string; placed: string; init_stop?: number; stop?: number };
+/** A Parabolic SAR buy stop resting for the session: bought when the high touches its level. */
+export type TrialStopOrder = { symbol: string; side: "buy"; level: number; rank: number | null; placed: string };
 export type TrialBought = { symbol: string; qty: number; price: number; why: string };
 export type TrialActions = { day: string; sold: TrialClosed[]; bought: TrialBought[]; note: string; trades?: TrialClosed[]; orders?: TrialOrder[] | null };
 export type TrialPosition = {
@@ -109,6 +112,10 @@ export type TrialStrategy = {
   book: TrialBook | null; reference: TrialReference | null;
   /** Why its book so far (another engine or other rules) is archived at the next run; null: it is not. */
   archiving?: string | null;
+  /** What its book is doing now. */
+  status?: TrialItemStatus;
+  /** Its book now: value and open P&L at the last prices, open positions, orders, the SAR's buy stops. */
+  live?: TrialLiveBook | null;
 };
 
 export type TrialRun = {
@@ -123,6 +130,70 @@ export type TrialOverview = {
   /** The owner's other strategies (ATPS, NIFTY Options 5-Layer) over the same days: their closed paper trades. */
   compare: { id: string; name: string; on: boolean; trades: number; net: number; win_rate: number | null }[];
   categories?: Record<TrialCategory, string>;
+  /** The live runner (market hours) and its last look. */
+  live?: TrialLiveStatus;
+  /** Every book's open positions at the last price. */
+  open?: TrialOpenRow[];
+  /** The books' latest activity, newest first. */
+  events?: TrialEvent[];
+  today?: string;
+  paper_only?: boolean;
+};
+
+export type TrialPhase = "open" | "pre_open" | "after" | "closed" | "standby" | "closing" | "off" | "starting";
+
+export type TrialLiveStatus = {
+  enabled: boolean; running: boolean; phase: TrialPhase; text: string; last_look?: number | null; looks?: number; quotes_at?: number | null;
+  lease?: string | null; error?: string | null; error_at?: number | null; bb_bar?: string | null; marks_at?: number | null;
+  session?: { day: string; from: number; to: number } | null; pending_exits?: Record<string, string[]>; poll_s?: number; paper_only?: boolean;
+};
+
+export type TrialOpenRow = {
+  sid: string; name: string; kind: string; symbol: string; side: "long" | "short"; qty: number; entry: number; ltp: number | null; pnl: number | null;
+  pnl_pct?: number | null; change_pct?: number | null; stop?: number | null; init_stop?: number | null; target?: number | null; day: string;
+  entry_time?: string | null; entry_at?: number | null; held_days?: number | null; why?: string | null;
+  /** A Bollinger position (out by 15:25). */
+  intraday: boolean;
+  /** Can be sold by hand in market hours. */
+  exitable: boolean;
+  /** Its price is the live one (else the last close). */
+  live_price?: boolean;
+};
+
+export type TrialEvent = {
+  at: number; day: string; time: string; kind: "order" | "fill" | "stop" | "entry" | "exit" | "manual" | "note" | string; text: string;
+  symbol?: string; net?: number; by?: "live" | "evening"; sid?: string; name?: string;
+};
+
+export type TrialItemStatus = { state: "off" | "waiting" | "in_trade" | "orders" | "watching"; label: string; text: string };
+
+export type TrialLiveBook = {
+  value: number | null; open_pnl: number | null; open: TrialOpenRow[]; orders: TrialOrder[]; stop_orders: TrialStopOrder[]; stop_orders_count: number;
+  intraday_pending: string[]; today: { decided: number; refused: string[]; booked: number; done: boolean } | null; live_since: string | null;
+};
+
+/** One closed trade: entry and exit (day, time, price, why), stop, quantity, gross, charges, net, return, holding time. */
+export type TrialTrade = {
+  sid: string; name: string; symbol: string; side: "long" | "short"; qty: number; entry_day: string | null; entry_time: string | null; entry: number;
+  exit_day: string | null; exit_time: string | null; exit: number; entry_why: string | null; why: string | null; stop: number | null; init_stop: number | null;
+  target: number | null; gross: number; charges: number; net: number; ret_pct: number | null; held_days: number | null; held_min: number | null;
+  full: boolean; manual: boolean; live: boolean; rules_version?: number | null;
+};
+
+export type TrialDayRow = {
+  id: string; name: string; kind: string; day: string; on: boolean; started: boolean; trades: TrialTrade[];
+  opened: (Partial<TrialTrade> & Partial<TrialOpenRow> & { symbol: string; closed: boolean })[];
+  count: number; wins: number; losses: number; win_rate: number | null; gross: number; charges: number; net: number;
+  value: number | null; change: number | null; note: string | null; events: TrialEvent[];
+};
+
+export type TrialDaily = {
+  day: string; days: string[]; strategies: TrialDayRow[]; capital_each: number; note: string; paper_only: boolean;
+  total: { count: number; wins: number; losses: number; gross: number; charges: number; net: number; win_rate: number | null; change: number };
+};
+
+export type TrialTrades = {
+  trades: TrialTrade[]; count: number; rows: number; wins: number; losses: number; win_rate: number | null; gross: number; charges: number; net: number;
 };
 
 export type TrialBookDetail = {
@@ -132,6 +203,12 @@ export type TrialBookDetail = {
   reference: TrialStrategy["reference"];
   /** Its earlier books (other rules, another engine, or reset), newest first. */
   archived?: TrialArchived[];
+  trades?: TrialTrade[];
+  /** Its activity, newest first. */
+  events?: TrialEvent[];
+  orders?: TrialOrder[]; stop_orders?: TrialStopOrder[];
+  notes?: Record<string, { note: string; orders: number; value: number; cash: number; open: number }>;
+  live_since?: string | null;
 };
 
 export const trial = {
@@ -139,4 +216,16 @@ export const trial = {
   book: (id: string) => get<TrialBookDetail>(`/v1/trading/trial/${encodeURIComponent(id)}`),
   run: () => post<TrialRun>("/v1/trading/trial/run", { confirm: true }),
   reset: (id: string) => post<{ reset: string; archived: string | null }>(`/v1/trading/trial/${encodeURIComponent(id)}/reset`, { confirm: true }),
+  daily: (day?: string) => get<TrialDaily>(`/v1/trading/trial/daily${day ? `?day=${encodeURIComponent(day)}` : ""}`),
+  trades: (q: { start?: string | null; end?: string | null; sid?: string[]; symbol?: string } = {}) => {
+    const p = new URLSearchParams();
+    if (q.start) p.set("start", q.start);
+    if (q.end) p.set("end", q.end);
+    if (q.sid?.length) p.set("sid", q.sid.join(","));
+    if (q.symbol) p.set("symbol", q.symbol);
+    const qs = p.toString();
+    return get<TrialTrades>(`/v1/trading/trial/trades${qs ? `?${qs}` : ""}`);
+  },
+  exit: (id: string, symbol: string) =>
+    post<{ id: string; symbol: string; queued_at: number; note: string }>(`/v1/trading/trial/${encodeURIComponent(id)}/exit`, { symbol, confirm: true }),
 };
